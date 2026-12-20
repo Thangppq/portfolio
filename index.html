@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101c13" />
+    <meta name="description" content="Explore Minh Thang Nguyen's software engineering portfolio, projects, and resume through an interactive retro computer in a forest." />
+    <title>Minh Thang Nguyen | Software Engineering Portfolio</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Minh Thang Nguyen | Software Engineering Portfolio" />
+    <meta property="og:description" content="Explore my projects and resume through an interactive retro computer, discovered in a forest." />
+    <link rel="canonical" href="https://minh-thang-nguyen.pages.dev/" />
+    <meta property="og:url" content="https://minh-thang-nguyen.pages.dev/" />
+    <meta property="og:image" content="https://minh-thang-nguyen.pages.dev/scene/sunlit/desktop-dark.webp" />
+    <meta property="og:image:alt" content="A retro computer surrounded by sunlit ferns in a forest" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script type="module" src="/src/main.js"></script>
+  </head>
+
+  <body>
+
+    <main id="clearing" aria-label="An abandoned computer in a forest clearing">
+
+      <picture class="scene-image" id="scene-image" aria-hidden="true">
+
+        <source media="(max-width: 680px)" srcset="/scene/sunlit/mobile-dark.webp" />
+
+        <img src="/scene/sunlit/desktop-dark.webp" alt="" fetchpriority="high" />
+
+      </picture>
+
+      <canvas id="forest" aria-label="Interactive forest. Click the computer to open the portfolio."></canvas>
+
+      <div id="desktop" role="region" aria-label="Field OS desktop" hidden inert></div>
+
+      <div class="scene-shade" aria-hidden="true"></div>
+
+      <div class="scene-grain" aria-hidden="true"></div>
+
+
+
+
+
+
+
+
+
+
+
+      <button class="computer-target" id="computer-target" type="button" aria-label="Open the computer and view my portfolio" data-open="projects">
+
+        <span class="target-corner top-left"></span><span class="target-corner top-right"></span><span class="target-corner bottom-left"></span><span class="target-corner bottom-right"></span>
+
+
+
+      </button>
+
+
+
+      <p class="sr-only" id="scene-status" role="status">Loading the forest scene.</p>
+
+
+
+    </main>
+
+
+
+
+
+    <noscript><div class="noscript-note">Enable JavaScript to enter the interactive portfolio.</div></noscript>
+
+  </body>
+
+</html>
+
+
+

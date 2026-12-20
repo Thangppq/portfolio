@@ -1,0 +1,15 @@
+import {webkit,expect} from '@playwright/test';
+const browser=await webkit.launch({headless:true});
+const page=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+const errors=[];page.on('pageerror',error=>errors.push(error.message));
+await page.goto('https://trusted-plastics-default-resume.trycloudflare.com/?v=retro-desktop',{timeout:60000});
+await expect(page.locator('html')).toHaveAttribute('data-scene-ready','true',{timeout:30000});
+await page.setViewportSize({width:844,height:390});await page.locator('#computer-target').tap();await page.setViewportSize({width:390,height:760});
+await expect(page.locator('body')).toHaveAttribute('data-phase','desktop',{timeout:15000});
+await expect(page.locator('.desktop-wallpaper')).toHaveCount(0);
+await page.screenshot({path:'test-results/desktop-os/public-webkit-retro.png'});
+await page.getByRole('button',{name:'Open Projects',exact:true}).first().tap();await expect(page.getByRole('dialog',{name:'Projects',exact:true})).toBeVisible();
+await page.locator('#leave').tap();await expect(page.locator('body')).toHaveAttribute('data-phase','forest');
+if(errors.length)throw new Error(errors.join('\n'));
+console.log('Public preview: WebKit phone rotation, desktop, project opening, and return passed.');
+await browser.close();

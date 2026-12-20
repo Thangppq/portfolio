@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "createdAt": "2026-12-09T00:11:33.181Z",
+        "reason": "Claude triage: Arial is the fallback in a Tahoma,Arial stack for the intentional Win95-style retro desktop; period-appropriate, predates this session"
+      }
+    ]
+  }
+}

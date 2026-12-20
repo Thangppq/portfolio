@@ -1,0 +1,10 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+*.log
+*.blend1
+.wrangler/
+# Blender sources and raw renders (374 MB) stay local
+assets/
+scripts/__pycache__/
