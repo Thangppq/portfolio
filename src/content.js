@@ -45,8 +45,8 @@ export const portfolio = {
       imageAlt: 'The weathered retro computer surrounded by ferns and forest grass',
       tags: ['Blender', 'WebGL', 'JavaScript'],
       notes: 'The computer and jungle were modeled in Blender. Matching color, depth, and interaction masks bring the scene into the browser while retaining the rendered lighting. Pointer movement creates gentle depth parallax; the computer opens this accessible portfolio interface.',
-      url: '',
-      source: '',
+      url: 'https://minh-thang-nguyen.pages.dev',
+      source: 'https://github.com/Thangppq/portfolio',
     },
   ],
 };
