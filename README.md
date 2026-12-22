@@ -13,9 +13,21 @@ Open **http://127.0.0.1:5173**. The development server refreshes automatically w
 
 ## Edit your content
 
-Start with **`src/content.js`**. It contains the provisional name, bio, interests, projects, email, GitHub, LinkedIn, and résumé link. Empty contact links are hidden. The current project is this actual forest portfolio; additional personal projects and experience have not been invented.
+Edit on the website itself: open the computer, then **Start > Owner login…**. After logging on you can change About me, Contact and the résumé, and add, reorder or delete projects with pictures. **Publish** makes the changes visible to visitors right away; nothing needs to be redeployed. It works on a phone too.
 
-An editing page can be added later. For now, this single content file is the only place you need to edit personal details. Put a résumé PDF in `public/` and set `resume: '/resume.pdf'` to make it available.
+Set the email and password once, and again whenever you want to change them. Run this in a terminal and type them there:
+
+```powershell
+npm run admin:setup
+```
+
+It works immediately and logs out every device. There is no "forgot password" email: run the command again.
+
+Until something is published, visitors see the content in `src/content.js`. **After the first publish, the online copy is used and later edits to `src/content.js` do not show.** The file stays as the backup for when the server cannot be reached.
+
+How it is stored: a free Cloudflare D1 database named `forest-portfolio` (`wrangler.jsonc`, `database.sql`) behind a small API (`functions/api/[[path]].js`). Pictures are shrunk to 1280 px wide in the browser; files can be up to 1.4 MB. The password never leaves your device: the browser turns it into a login key, and only a hash of that key is stored. Five wrong tries block that network for 15 minutes. If content is ever lost, D1 Time Travel can restore the last 7 days: `npx wrangler d1 time-travel info forest-portfolio`.
+
+To try the editor without touching the live site, run `npm run admin:setup -- --local`, then `npm run dev:site`, and open http://localhost:8788. `npm run dev` serves the page without the API, so logging on does not work there.
 
 - `src/style.css`: colors, typography, responsive layouts, and transitions.
 - `src/main.js`: desktop folders, draggable windows, taskbar, focus management, and motion preference.
@@ -27,7 +39,7 @@ An editing page can be added later. For now, this single content file is the onl
 
 This is a **rendered 2.5D scene**, using Blender color views and matching object masks. Hover pans the complete image to preserve object edges. It preserves the original lighting and weathering while allowing small, smooth camera-like movements. It is deliberately limited to a slight viewing shift; it is not a free-orbit 3D viewer. Clicking the rendered computer starts a 1.65-second camera move that swings into a straight-on view of the CRT, with the frame still visible. A projective CSS transform maps the interactive HTML desktop onto the rendered screen corners throughout the motion. The camera path uses sixteen optimized Blender views per layout, blended with projective alignment to keep the glass continuous. The compact phone desktop uses larger controls. Mouse movement produces bounded horizontal and vertical look-around motion at the front-facing pose, with smooth settling. Camera movement renders at display refresh rate; idle forest effects run at 30 fps.
 
-The forest atmosphere runs at 30 fps, caps pixel density, and pauses in hidden tabs or while the portfolio is open. Intermittent white flicker appears on the unpowered screen, with drifting fireflies and tumbling leaves. Motion off disables all ambient effects. Motion follows the operating system's reduced-motion preference until the visitor explicitly chooses Motion on or off in Start. The choice is remembered. A responsive image and ordinary portfolio controls remain available when WebGL is unavailable. Screen damage and jungle lighting are part of the Blender render.
+The camera flight is drawn by the same WebGL canvas as the forest: seventeen matched renders are uploaded to the GPU in idle time after the page loads, then blended on the plane of the glass, so nothing is decoded during the zoom. The forest sound is generated in a worker for the same reason. Fireflies and butterflies run at up to 60 fps and the forest light behind them at 30. Everything pauses in hidden tabs, and ambient life rests while the portfolio is open. Effects are on by default, even when the operating system asks for reduced motion; Start > Motion turns them all off and the choice is remembered.
 
 Projects, About me, Contact, and Recycle Bin open as windows inside the CRT. Windows support dragging, minimize, maximize, close, and taskbar restore. The bin is an empty simulated folder. Start contains Motion, Enable tilt, and Leave computer. Phone tilt is opt-in and calibrated to the first valid reading; sensor data stays in the browser. Permission denial, missing sensors, and a sensor timeout leave touch navigation usable. Rotation or resuming the tab recalibrates the neutral pose. Turning Motion off also disables tilt. Escape closes the front window, then exits the computer; the taskbar power button exits directly. Mouse users see a classic white arrow, and touch users see an arrow at their tap location. Reduced motion skips camera animation while preserving the useful zoomed pose.
 
@@ -36,10 +48,11 @@ Projects, About me, Contact, and Recycle Bin open as windows inside the CRT. Win
 ```powershell
 npm run build
 npm test
+npm run test:site
 node scripts/capture-desktop.mjs
 ```
 
-`dist/` is the deployable static website. Only optimized website assets go into the build; the Blender source files are not included. Tests expect the local dev server on port 5173 and Google Chrome to be installed. Browser screenshots are saved in `test-results/desktop-os/`.
+`npm run test:site` checks the login, API and editor on a local copy with a throwaway database; `npm test` checks the scene and desktop. `dist/` is the deployable static website. Only optimized website assets go into the build; the Blender source files are not included. Tests expect the local dev server on port 5173 and Google Chrome to be installed. Browser screenshots are saved in `test-results/desktop-os/`.
 
 To regenerate scene assets after editing the Blender scene:
 

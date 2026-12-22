@@ -1,4 +1,7 @@
-// Personalize this file with your name, bio, real projects, and contact links.
+// The starting content. Everyday changes are made on the website itself: open the
+// computer, then Start > Owner login. Once something has been published there, the
+// published copy is what visitors see and later edits to this file do not show.
+// This copy stays as the backup for when the server cannot be reached.
 // Empty contact values are omitted rather than becoming broken links.
 export const portfolio = {
   name: 'Minh Thang Nguyen',

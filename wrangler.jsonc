@@ -1,0 +1,10 @@
+{
+  // Deployed settings for the Cloudflare Pages project. This file, not the dashboard, is the source of truth.
+  "name": "minh-thang-nguyen",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-11-03",
+  // Holds the edited portfolio, uploaded files and the owner login. See database.sql.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "forest-portfolio", "database_id": "f7044ca2-87c3-4413-a767-ca12c01006a9" }
+  ]
+}

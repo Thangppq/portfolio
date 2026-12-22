@@ -8,6 +8,8 @@ test('partial zoom keeps the desktop on the CRT, and folders behave like windows
   await enter(page);
   const bounds=await page.locator('#desktop').boundingBox();
   expect(bounds.width).toBeLessThan(1000);expect(bounds.x).toBeGreaterThan(100);expect(bounds.y).toBeGreaterThan(50);
+  // Nothing may scroll the scene: a scrolled scene leaves the desktop outside the monitor.
+  expect(await page.evaluate(()=>[document.scrollingElement,document.body,...document.querySelectorAll('#clearing,#desktop')].map(node=>{node.scrollTop=200;return node.scrollTop;}))).toEqual([0,0,0,0]);
   await app(page,'Projects').click();const project=page.getByRole('dialog',{name:'Projects',exact:true});
   await expect(project.getByText('A portfolio, found.',{exact:true})).toBeVisible();
   await project.getByRole('button',{name:'Details',exact:true}).click();await expect(project.getByText('File folder',{exact:true}).first()).toBeVisible();

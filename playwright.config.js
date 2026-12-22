@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir:'./tests',
+  testIgnore:'site/**', // Needs the API; see playwright.site.config.js.
   outputDir:'./test-results/playwright',
   fullyParallel:false,
   workers:1,

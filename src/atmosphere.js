@@ -6,6 +6,17 @@ export class Atmosphere {
     this.canvas.setAttribute('aria-hidden', 'true');
     sceneCanvas.after(this.canvas);
     this.ctx = this.canvas.getContext('2d');
+    // One glow, stamped per firefly: far cheaper than a new gradient each frame.
+    this.glow = document.createElement('canvas'); this.glow.width = this.glow.height = 64;
+    const stamp = this.glow.getContext('2d');
+    if (stamp) {
+      const light = stamp.createRadialGradient(32, 32, 0, 32, 32, 32);
+      light.addColorStop(0, 'rgba(250,255,190,1)');
+      light.addColorStop(.12, 'rgba(226,250,130,.85)');
+      light.addColorStop(.35, 'rgba(190,232,92,.22)');
+      light.addColorStop(1, 'rgba(164,208,80,0)');
+      stamp.fillStyle = light; stamp.fillRect(0, 0, 64, 64);
+    }
     this.motes = Array.from({ length: 34 }, (_, i) => ({
       x: ((i * .618034 + .13) % 1), y: .22 + ((i * .381966) % .65),
       phase: i * 2.39996, depth: .45 + (i % 5) * .2,
@@ -17,6 +28,17 @@ export class Atmosphere {
     const dpr = Math.min(devicePixelRatio || 1, 1.5);
     this.canvas.width = Math.round(width * dpr); this.canvas.height = Math.round(height * dpr);
     this.ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  // Nearby insects slide outward and fade as the camera moves toward the computer.
+  lean(amount, x, y) {
+    amount = Math.min(1, Math.max(0, amount));
+    if (amount === this.amount) return;
+    this.amount = amount;
+    const { style } = this.canvas;
+    style.transformOrigin = `${x}% ${y}%`;
+    style.transform = amount ? `scale(${1 + amount * .7})` : '';
+    style.opacity = String(1 - amount * amount * (3 - 2 * amount));
   }
 
   draw(time, enabled, pointer, velocity) {
@@ -44,13 +66,10 @@ export class Atmosphere {
       const pulse = Math.pow(blink, 2.2);
       if (pulse < .02) continue;
       const radius = (mobile ? 10 : 14) * d;
-      const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
-      glow.addColorStop(0, `rgba(250,255,190,${pulse})`);
-      glow.addColorStop(.12, `rgba(226,250,130,${pulse * .85})`);
-      glow.addColorStop(.35, `rgba(190,232,92,${pulse * .22})`);
-      glow.addColorStop(1, 'rgba(164,208,80,0)');
-      ctx.fillStyle = glow; ctx.fillRect(x-radius, y-radius, radius*2, radius*2);
+      ctx.globalAlpha = pulse;
+      ctx.drawImage(this.glow, x - radius, y - radius, radius * 2, radius * 2);
     }
+    ctx.globalAlpha = 1;
     this.drawButterflies(ctx, time, w, h, mobile, pointer);
     for (let i = 0; i < (mobile ? 5 : 8); i++) {
       const phase = i * 2.39996, depth = .65 + (i % 3) * .35;

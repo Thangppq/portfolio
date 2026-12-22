@@ -1,8 +1,11 @@
 import { FOREST_PAN } from './view-motion.js';
 import { Atmosphere } from './atmosphere.js';
 import { CameraPath } from './camera-path.js';
-import { ScreenPlane, homography } from './screen-plane.js';
+import { ScreenPlane, homography, linked } from './screen-plane.js';
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+const smooth = t => t * t * (3 - 2 * t);
+// Leaves promptly and spends the saved time settling, instead of a slow start.
+const LEAD = 1.5;
 
 // A small, uniform pan preserves the silhouettes in the Blender render.
 // This preserves the rendered light and atmosphere without loading the high-poly scene.
@@ -22,26 +25,30 @@ export class ForestScene {
     this.destination = [0, 0];
     this.fit = [1, 1];
     this.anchor = [.6233, .5886];
-    this.zoom = 0;
+    this.zoom = 0; this.zoomSpeed = 0;
     this.zoomTarget = 0;
     this.hover = 0;
     this.hoverTarget = 0;
     this.motion = true;
     this.active = true;
+    this.still = false;
     this.frame = 0;
-    this.lastTime = 0;
+    this.lastTime = 0; this.lastForest = 0;
     this.loadId = 0;
     this.mode = ''; this.desiredMode=''; this.bundles=new Map(); this.enterPending=false;
     this.onResize = () => this.resize();
     try {
       this.gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'low-power' });
-      if (this.gl) this.setupGL();
+      if (this.gl) {
+        this.setupGL(); this.cameraPath.attach(this.gl);
+        this.glReady = this.finishGL().catch(() => { this.gl = null; this.cameraPath.gl = null; });
+      }
     } catch {
       this.gl = null;
     }
     canvas.addEventListener('webglcontextlost', (event) => {
       event.preventDefault();
-      this.gl = null;
+      this.gl = null; this.cameraPath.gl = null;
       canvas.classList.remove('is-ready');
       document.documentElement.dataset.renderer = 'fallback';
       this.invalidate();
@@ -53,7 +60,7 @@ export class ForestScene {
     this.observer=new ResizeObserver(this.onResize);this.observer.observe(canvas);
     window.addEventListener('pageshow',()=>{this.lastTime=0;this.destination=[0,0];this.onResize();});
     window.addEventListener('pointermove', (event) => {
-      if (event.pointerType === 'touch' || event.buttons || this.flight) return;
+      if (event.pointerType === 'touch' || event.buttons || this.flight || this.still) return;
       const rect = canvas.getBoundingClientRect();
       this.destination = this.motion ? [clamp((event.clientX - rect.left) / rect.width * 2 - 1, -1, 1), clamp(1 - (event.clientY - rect.top) / rect.height * 2, -1, 1)] : [0, 0];
       this.hoverTarget = this.active && this.hit(event.clientX, event.clientY) ? 1 : 0;
@@ -77,9 +84,7 @@ export class ForestScene {
   setupGL() {
     const gl = this.gl;
     const compile = (type, source) => {
-      const shader = gl.createShader(type); gl.shaderSource(shader, source); gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
-      return shader;
+      const shader = gl.createShader(type); gl.shaderSource(shader, source); gl.compileShader(shader); return shader;
     };
     const vertex = compile(gl.VERTEX_SHADER, `attribute vec2 aPosition; varying vec2 vUv; void main(){ vUv=aPosition*.5+.5; gl_Position=vec4(aPosition,0.,1.); }`);
     const fragment = compile(gl.FRAGMENT_SHADER, `
@@ -139,12 +144,17 @@ export class ForestScene {
         gl_FragColor=vec4(color,1.);
       }
     `);
-    this.program = gl.createProgram(); gl.attachShader(this.program, vertex); gl.attachShader(this.program, fragment); gl.linkProgram(this.program);
-    if (!gl.getProgramParameter(this.program, gl.LINK_STATUS)) throw new Error('Scene shader could not link.');
-    gl.deleteShader(vertex); gl.deleteShader(fragment); gl.useProgram(this.program);
+    this.program = gl.createProgram(); gl.attachShader(this.program, vertex); gl.attachShader(this.program, fragment);
+    gl.bindAttribLocation(this.program, 0, 'aPosition'); gl.linkProgram(this.program);
     const buffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
-    const pos = gl.getAttribLocation(this.program, 'aPosition'); gl.enableVertexAttribArray(pos); gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  }
+
+  async finishGL() {
+    const gl = this.gl;
+    await linked(gl, this.program);
+    gl.useProgram(this.program);
     this.uniforms = Object.fromEntries(['uTexel','uFit','uPointer','uAnchor','uZoom','uHover','uTime','uMotion','uGlass'].map((key) => [key, gl.getUniformLocation(this.program, key)]));
     this.textures = [];
     ['uColor','uMask'].forEach((name, i) => {
@@ -168,8 +178,14 @@ export class ForestScene {
     }
     try {
       const bundle=await this.bundles.get(mode);
+      await this.glReady;
       if(id!==this.loadId||mode!==this.desiredMode)return;
       const {color,mask,metadata,camera}=bundle;
+      // Outside, the forest appears first and the zoom views follow in idle time.
+      // Inside, the new layout must be complete before it replaces the old one.
+      const warm=this.cameraPath.warm(camera);
+      if(this.active)warm.catch(()=>{});else await warm;
+      if(id!==this.loadId||mode!==this.desiredMode)return;
       // Commit the complete layout together. Never apply portrait proportions to
       // a landscape texture while new network requests are still outstanding.
       const maskData=this.readImage(mask);
@@ -179,7 +195,7 @@ export class ForestScene {
       }
       this.mode=mode;this.imageAspect=color.naturalWidth/color.naturalHeight;this.texel=[1/color.naturalWidth,1/color.naturalHeight];
       this.anchor=[metadata[mode].anchor[0],1-metadata[mode].anchor[1]];
-      this.maskData=maskData;this.cameraData=camera;
+      this.maskData=maskData;this.cameraData=camera;void this.cameraPath.use(camera);
       const h=homography(camera.metadata.frames[0],[[0,0],[1,0],[1,1],[0,1]]);
       this.glassMatrix=[h[0],h[3],h[6],h[1],h[4],h[7],h[2],h[5],1];
       this.ready=true;this.pointer=[0,0];this.destination=[0,0];this.velocity=[0,0];
@@ -230,8 +246,9 @@ export class ForestScene {
   }
 
   measure() {
-    const {width,height}=this.canvas.getBoundingClientRect();
+    const {width,height}=this.rect=this.canvas.getBoundingClientRect();
     if(width<2||height<2)return;
+    this.lastForest=0;
     const ratio=width/height;
     this.fit=[Math.min(1,ratio/this.imageAspect)/1.045,Math.min(1,this.imageAspect/ratio)/1.045];
     // Allow finer detail on dense displays when the visible crop has enough texels.
@@ -260,25 +277,36 @@ export class ForestScene {
 
   async enter(reduced = false) {
     const id=++this.entryId;this.enterPending=true;
-    this.active=false;this.destination=[0,0];this.hoverTarget=0;
-    document.body.classList.remove('is-on-computer');
+    // The glow answers a tap at once if the views are still loading.
+    this.active=false;this.destination=[0,0];this.hoverTarget=1;this.invalidate();
     if(!this.bundles.has(this.desiredMode))this.pendingLoad=this.load(this.desiredMode);
     // Rotation may replace a pending request while the visitor is entering.
     // Wait for the latest layout instead of letting an older request win.
     for(;;){
       const pending=this.pendingLoad;await pending;
+      if(this.cameraData&&this.mode===this.desiredMode)await this.cameraPath.warm(this.cameraData);
       if(id!==this.entryId||this.active)return false;
       if(pending===this.pendingLoad)break;
     }
-    this.enterPending=false;
+    this.enterPending=false;this.hoverTarget=0;document.body.classList.remove('is-on-computer');
     if(this.mode!==this.desiredMode||!this.cameraData)throw new Error('View unavailable');
-    this.zoomTarget=1;this.flight={from:this.zoom,start:null,duration:reduced?0:2100};
-    this.invalidate();return true;
+    this.fly(1,reduced?0:2100);return true;
   }
 
   leave(reduced = false) {
-    this.entryId++;this.enterPending=false;this.active = true; this.zoomTarget = 0;
-    this.flight = { from:this.zoom, start:null, duration:reduced ? 0 : 1500 };
+    this.entryId++;this.enterPending=false;this.active = true; this.hoverTarget = 0;
+    this.fly(0, reduced ? 0 : 1500);
+  }
+
+  // Typing on a swaying screen is unpleasant, so the editor holds the view.
+  hold(still) { this.still = still; if (still) this.destination = [0, 0]; this.invalidate(); }
+
+  // Turning around mid-flight keeps the current speed, and shorter trips take less time.
+  fly(target, duration) {
+    duration *= .45 + .55 * Math.abs(target - this.zoom);
+    this.zoomTarget = target;
+    this.flight = { from: this.zoom, speed: this.zoomSpeed * duration / 1000 / LEAD, start: null, duration };
+    this.screen.element.classList.add('is-moving');
     this.invalidate();
   }
 
@@ -288,11 +316,13 @@ export class ForestScene {
 
   draw(time) {
     this.frame = 0;
-    // Atmosphere runs at 30 fps to limit phone GPU/battery use.
-    if (!this.flight && !this.pointer.some((value,i)=>Math.abs(value-this.destination[i])>.0004) && !this.velocity.some(value=>Math.abs(value)>.001) && this.lastTime && time - this.lastTime < 32) { this.invalidate(); return; }
+    const settling = this.flight || Math.abs(this.hover-this.hoverTarget)>.004 || this.pointer.some((value,i)=>Math.abs(value-this.destination[i])>.0004) || this.velocity.some(value=>Math.abs(value)>.001);
+    // Ambient life alone runs at up to 60 fps; the forest light behind it at 30.
+    if (!settling && this.lastTime && time - this.lastTime < 14) { this.invalidate(); return; }
     const dt = Math.min((time - (this.lastTime || time - 16)) / 1000, .05); this.lastTime = time;
-    const animate = this.motion && this.active;
-    if (animate) this.elapsed += dt;
+    // Fireflies and butterflies drift past as the camera leans in, then rest.
+    const ambient = this.motion && this.zoom < .45;
+    if (ambient) this.elapsed += dt;
     const ease = 1 - Math.exp(-dt * 6);
     // Critically damped response: continuous velocity without overshoot or snaps.
     const omega=12,decay=Math.exp(-omega*dt);
@@ -302,46 +332,50 @@ export class ForestScene {
       this.velocity[i]=(this.velocity[i]-omega*step)*decay;
     }
     if(this.flight) {
-      if(this.flight.start===null) this.flight.start=time;
-      const t=this.flight.duration ? Math.min(1,(time-this.flight.start)/this.flight.duration) : 1;
-      const smooth=t*t*t*(t*(t*6-15)+10);
-      this.zoom=this.flight.from+(this.zoomTarget-this.flight.from)*smooth;
-      if(t===1) { this.flight=null; this.onZoomEnd?.(!this.active); }
+      const flight=this.flight,before=this.zoom;
+      if(flight.start===null) flight.start=time;
+      const t=flight.duration ? Math.min(1,(time-flight.start)/flight.duration) : 1;
+      // Minimum-jerk path from the current position and speed to a full stop.
+      const u=1-(1-t)**LEAD,u3=u*u*u;
+      const travel=(this.zoomTarget-flight.from)*u3*(10-15*u+6*u*u)+flight.speed*(u-u3*(6-8*u+3*u*u));
+      this.zoom=t===1?this.zoomTarget:clamp(flight.from+travel,0,1);
+      this.zoomSpeed=t===1?0:(this.zoom-before)/dt;
+      if(t===1) { this.flight=null; this.screen.element.classList.remove('is-moving'); this.onZoomEnd?.(!this.active); }
     }
-    // Power follows the camera, rather than an independent timer that can pop early.
-    const power=clamp((this.zoom-.55)/.4,0,1);
-    this.screen.element.style.setProperty('--screen-power',String(power*power*(3-2*power)));
     this.hover += (this.hoverTarget - this.hover) * ease;
-    const gl = this.gl;
-    if (gl && this.ready && (this.zoom<1 || !this.cameraData)) {
+    const rect=this.rect;
+    if(!rect||rect.width<2||rect.height<2)return;
+    const mobile=rect.width<=680,gl=this.gl;
+    if (gl && this.ready && (this.zoom<.05 || !this.cameraData) && (settling || time-this.lastForest>30)) {
+      this.lastForest=time;
       gl.useProgram(this.program);
       gl.uniform2fv(this.uniforms.uTexel,this.texel);
       gl.uniform2fv(this.uniforms.uFit, this.fit); gl.uniform2fv(this.uniforms.uPointer, this.pointer); gl.uniform2fv(this.uniforms.uAnchor, this.anchor);
-      gl.uniform1f(this.uniforms.uTime, this.elapsed); gl.uniform1f(this.uniforms.uMotion, this.motion && this.active ? 1 : 0); gl.uniformMatrix3fv(this.uniforms.uGlass,false,this.glassMatrix);
+      gl.uniform1f(this.uniforms.uTime, this.elapsed); gl.uniform1f(this.uniforms.uMotion, this.motion ? 1 : 0); gl.uniformMatrix3fv(this.uniforms.uGlass,false,this.glassMatrix);
       gl.uniform1f(this.uniforms.uZoom, 0); gl.uniform1f(this.uniforms.uHover, this.hover); gl.drawArrays(gl.TRIANGLES, 0, 6);
+      if(this.zoom===0)this.cameraPath.prime(this.textures[0]);
     }
     const x = ((this.anchor[0] - this.pointer[0] * FOREST_PAN - .5) / this.fit[0] + .5) * 100;
     const y = (.5 - (this.anchor[1] - this.pointer[1] * FOREST_PAN - .5) / this.fit[1]) * 100;
-    this.target.style.left = `${x}%`; this.target.style.top = `${y}%`;
-    const rect=this.canvas.getBoundingClientRect(),mobile=rect.width<=680;
-    if(rect.width<2||rect.height<2)return;
-    const points=this.cameraPath.draw(this.cameraData,this.zoom,this.pointer,rect.width,rect.height,mobile);
+    if (this.active) { this.target.style.left = `${x}%`; this.target.style.top = `${y}%`; }
+    const points=this.cameraPath.draw(this.cameraData,this.zoom,this.pointer,rect.width,rect.height,mobile,this.textures?.[0]);
     if(points)this.screen.place(points,mobile);
     else {
       const corners=this.cameraData?.metadata.frames[0] || (this.mode==='mobile' ? [[.316,.362],[.603,.379],[.603,.517],[.318,.492]] : [[.545,.295],[.708,.320],[.707,.526],[.547,.489]]);
       this.screen.place(corners.map(([u,v])=>[((u-.5-this.pointer[0]*FOREST_PAN)/this.fit[0]+.5)*rect.width,((v-.5+this.pointer[1]*FOREST_PAN)/this.fit[1]+.5)*rect.height]),mobile);
     }
+    // Power follows the camera, rather than an independent timer that can pop early.
+    this.screen.power(smooth(clamp((this.zoom-.5)/.42,0,1)));
     this.idleElement.hidden=!this.ready || this.zoom>=.4;
     if(!this.idleElement.hidden){
       const style=this.screen.element.style;
       this.idleElement.style.width=style.width;this.idleElement.style.height=style.height;this.idleElement.style.transform=style.transform;
       this.idleElement.dataset.compact=String(mobile);
-      const fade=clamp(this.zoom/.4,0,1);
-      this.idleElement.style.opacity=String((.78+this.hover*.22)*(1-fade*fade*(3-2*fade)));
+      this.idleElement.style.opacity=String((.78+this.hover*.22)*(1-smooth(this.zoom/.4)));
     }
-    this.atmosphere.draw(this.elapsed, animate, this.pointer, this.velocity);
+    this.atmosphere.lean(this.zoom/.45, x, y);
+    this.atmosphere.draw(this.elapsed, ambient, this.pointer, this.velocity);
     const difference = Math.abs(this.zoom - this.zoomTarget) + Math.abs(this.hover - this.hoverTarget) + this.pointer.reduce((total, value, i) => total + Math.abs(value - this.destination[i]), 0);
-    if (difference + this.velocity.reduce((sum,value)=>sum+Math.abs(value)*.05,0) > .0004 || animate || this.flight) this.invalidate();
+    if (difference + this.velocity.reduce((sum,value)=>sum+Math.abs(value)*.05,0) > .0004 || ambient || this.flight) this.invalidate();
   }
 }
-

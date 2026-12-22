@@ -1,4 +1,5 @@
 const gainFromDb = db => 10 ** (db / 20);
+const BED_RATE = 44100;
 
 export class SceneAudio {
   constructor(button, quickButton, forestButton) {
@@ -13,6 +14,7 @@ export class SceneAudio {
     this.effectSources = new Set();
     try { this.enabled = localStorage.getItem('forest-sound') !== 'off'; } catch {}
     this.updateButton();
+    if (this.enabled) this.loadBed().catch(() => {});
     const toggle = () => {
       this.enabled = !this.enabled;
       try { localStorage.setItem('forest-sound', this.enabled ? 'on' : 'off'); } catch {}
@@ -85,6 +87,17 @@ export class SceneAudio {
     } catch { return false; }
   }
 
+  // Started before the first click, so the sound is ready without blocking the zoom.
+  loadBed() {
+    this.bed ??= new Promise((resolve, reject) => {
+      const worker = new Worker(new URL('./ambience-worker.js', import.meta.url), { type: 'module' });
+      worker.onmessage = ({ data }) => { resolve(data); worker.terminate(); };
+      worker.onerror = reject;
+      worker.postMessage({ rate: BED_RATE, seconds: 12 });
+    });
+    return this.bed;
+  }
+
   createAmbience() {
     const ctx = this.context;
     this.master = ctx.createGain();
@@ -100,26 +113,15 @@ export class SceneAudio {
     this.ui.gain.value = gainFromDb(-4);
     this.ui.connect(this.master);
 
-    // Original stereo wind and insect bed, generated locally with a quiet loop seam.
-    const buffer = ctx.createBuffer(2, ctx.sampleRate * 12, ctx.sampleRate);
-    for (let channel = 0; channel < 2; channel++) {
-      const samples = buffer.getChannelData(channel);
-      let wind = 0;
-      for (let i = 0; i < samples.length; i++) {
-        const t = i / ctx.sampleRate;
-        const seam = Math.min(1, t / .2, (12 - t) / .2);
-        wind = (wind + (Math.random() * 2 - 1) * .025) / 1.025;
-        const breeze = .45 + .25 * Math.sin(t * Math.PI / 6 + channel);
-        const chirp = Math.max(0, Math.sin(t * Math.PI * .5 + channel)) ** 8;
-        const trill = (.5 + .5 * Math.sin(t * Math.PI * 34)) ** 4;
-        samples[i] = seam * (wind * breeze + .018 * chirp * trill * Math.sin(t * Math.PI * (5400 + channel * 90)));
-      }
-    }
-    const wind = ctx.createBufferSource();
-    wind.buffer = buffer;
-    wind.loop = true;
-    wind.connect(this.ambience);
-    wind.start();
+    this.loadBed().then(channels => {
+      const buffer = ctx.createBuffer(2, channels[0].length, BED_RATE);
+      channels.forEach((samples, channel) => buffer.copyToChannel(samples, channel));
+      const wind = ctx.createBufferSource();
+      wind.buffer = buffer;
+      wind.loop = true;
+      wind.connect(this.ambience);
+      wind.start();
+    }, () => {});
     this.setInside(this.inside);
     this.nextBird = ctx.currentTime + 1.5;
     this.birdTimer = setInterval(() => {

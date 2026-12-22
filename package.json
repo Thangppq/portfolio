@@ -5,11 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
+    "dev:site": "npm run build && npx --yes wrangler@4.156.2 pages dev --port 8788",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "test": "playwright test",
+    "test:site": "playwright test -c playwright.site.config.js",
     "test:webkit": "playwright test -c playwright.webkit.config.js",
-    "deploy": "npm run build && npx --yes wrangler@4.156.2 pages deploy dist --project-name minh-thang-nguyen --branch main"
+    "admin:setup": "node scripts/admin-setup.mjs",
+    "deploy": "npm run build && npx --yes wrangler@4.156.2 pages deploy --project-name minh-thang-nguyen --branch main"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",

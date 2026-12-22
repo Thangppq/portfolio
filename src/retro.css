@@ -14,10 +14,17 @@
 #clock{border-color:#808080 #fff #fff #808080;font-family:Tahoma,Arial,sans-serif}
 #start-menu{max-height:calc(100% - 38px);overflow:auto}
 #desktop[data-compact=true] #start-menu{max-height:calc(100% - 38px)}
+/* Two columns keep every Start item visible on the short phone screen. */
+#desktop[data-compact=true] #start-menu:not([hidden]){display:grid;grid-template-columns:1fr 1fr;width:266px}
+#desktop[data-compact=true] #start-menu>:is(.start-caption,hr,#tilt-toggle,#tilt-status){grid-column:1/-1}
+#desktop[data-compact=true] #start-menu .start-caption{padding:3px 8px;font-size:13px}
+#desktop[data-compact=true] #start-menu hr{width:100%;margin:3px 0}
+#desktop[data-compact=true] #start-menu button{gap:7px;min-height:32px;white-space:nowrap}
 .start-caption{background:#808080;color:#fff;font:bold 16px Tahoma,Arial,sans-serif;letter-spacing:.2px}.start-caption small{font:11px Tahoma,Arial,sans-serif}
 #start-menu button:hover,#start-menu button:focus-visible{background:#000080;color:white}#start-menu hr{border-top-color:#808080;border-bottom-color:white}#tilt-status{color:#333}
 .window-title{background:#808080;color:#fff;font-weight:bold}.is-active .window-title{background:#000080}
 .window-actions button{font-weight:normal;font-family:Arial,sans-serif}
+.window-actions [data-action=minimize]{line-height:6px;padding-bottom:8px}
 .window-title svg{width:19px;height:19px}.window-content{background:#fff;border-color:#808080;color:#000;scrollbar-color:#c0c0c0 #eee}
 .folder-path{background:#fff;border:2px solid;border-color:#808080 #fff #fff #808080;font-family:Tahoma,Arial,sans-serif;font-size:12px;padding:6px 9px}
 .folder-heading{color:#333;border-bottom:1px solid #c0c0c0;padding:8px 12px;background:#eee}
@@ -28,7 +35,8 @@
 details{border-top-color:#c0c0c0}.address{color:#0000a0;border-bottom-color:#c0c0c0}
 .empty-bin{color:#444}.empty-bin svg{width:48px;height:48px}.empty-bin h2{font:bold 18px Tahoma,Arial,sans-serif}.empty-bin p{font-family:Tahoma,Arial,sans-serif}
 .window-status{color:#000;border-color:#808080 #fff #fff #808080;background:#c0c0c0}
-.crt-surface{background:repeating-linear-gradient(0deg,transparent 0 3px,#00000006 3px 4px);box-shadow:inset 0 0 20px #001b1b33}
+/* Scanlines are a 1x4 tile: a repeating gradient costs a 100 ms shader compile mid-zoom. */
+.crt-surface{background:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAECAYAAABP2FU6AAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQI12NgwABsAAAaAAeGImgNAAAAAElFTkSuQmCC);box-shadow:inset 0 0 20px #001b1b33}
 #touch-cursor{opacity:0;transition:opacity 160ms linear;clip-path:none;background:transparent;filter:none;width:18px;height:24px}
 #touch-cursor svg{display:block;width:100%;height:100%}#touch-cursor.visible{opacity:1}
 @media(prefers-reduced-motion:reduce){html:not([data-motion=on]) #touch-cursor{transition:none}}
@@ -105,28 +113,15 @@ html[data-motion=on] :is(.window-actions, .taskbar, .explorer-toolbar) button:ac
   translate: 0 1px;
   border-color: #404040 #fff #fff #404040;
 }
-/* Animate the classic outline while the title bar stays available for dragging. */
-html[data-motion=on] .os-window {
-  animation: window-appear 175ms ease-out;
-}
-html[data-motion=on] .os-window::after {
-  content: "";
+/* The classic zooming outline: it leads the window in, and carries it away. */
+.window-outline {
   position: absolute;
-  inset: 0;
+  z-index: 90;
   pointer-events: none;
+  contain: strict;
   border: 2px solid #000080;
-  box-shadow: inset 0 0 0 1px white;
-  opacity: 0;
-  animation: window-unfold 175ms cubic-bezier(.17,.75,.24,1);
-}
-@keyframes window-appear {
-  from { opacity: .4; }
-  to { opacity: 1; }
-}
-@keyframes window-unfold {
-  from { transform: translate(var(--open-x, 0px), var(--open-y, 0px)) scale(.16); opacity: 1; }
-  70% { opacity: .8; }
-  to { transform: none; opacity: 0; }
+  outline: 1px solid white;
+  outline-offset: -3px;
 }
 html[data-motion=on] #start-menu {
   transform-origin: bottom left;
@@ -145,11 +140,11 @@ html[data-motion=on] .project-readme {
 }
 
 /* Application controls: tactile frames, inset documents, no bare text links. */
-#desktop .app-button,#desktop .contact-card{color:#111;text-decoration:none;border:2px solid;border-color:#fff #404040 #404040 #fff;background:#c0c0c0;box-shadow:inset -1px -1px #808080,inset 1px 1px #dfdfdf;border-radius:0}
-#desktop .app-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:7px 14px;font:13px/1.3 Tahoma,Arial,sans-serif;margin:0}
-#desktop .app-button:hover,#desktop .contact-card:hover{background:#d0d0d0}
-#desktop .app-button:active,#desktop .contact-card:active{border-color:#404040 #fff #fff #404040;box-shadow:inset 1px 1px #808080}
-#desktop .app-button:focus-visible,#desktop .contact-card:focus-visible{outline:1px dotted #000;outline-offset:-6px}
+:is(#desktop,#editor-sheet) .app-button,#desktop .contact-card{color:#111;text-decoration:none;border:2px solid;border-color:#fff #404040 #404040 #fff;background:#c0c0c0;box-shadow:inset -1px -1px #808080,inset 1px 1px #dfdfdf;border-radius:0}
+:is(#desktop,#editor-sheet) .app-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:7px 14px;font:13px/1.3 Tahoma,Arial,sans-serif;margin:0}
+:is(#desktop,#editor-sheet) .app-button:hover,#desktop .contact-card:hover{background:#d0d0d0}
+:is(#desktop,#editor-sheet) .app-button:active,#desktop .contact-card:active{border-color:#404040 #fff #fff #404040;box-shadow:inset 1px 1px #808080}
+:is(#desktop,#editor-sheet) .app-button:focus-visible,#desktop .contact-card:focus-visible{outline:1px dotted #000;outline-offset:-6px}
 #desktop .resume-button{margin-top:10px}
 .contact-app{padding:18px;background:#c0c0c0;min-height:100%}
 .contact-profile{display:flex;align-items:center;gap:14px;padding:4px 2px 18px;border-bottom:1px solid #808080;box-shadow:0 1px #fff;margin-bottom:18px}
@@ -200,6 +195,15 @@ html[data-motion=on] .project-readme {
 #desktop[data-compact=true] .explorer-list{padding:8px;min-height:0}
 #desktop[data-compact=true] .project-file{width:96px;min-height:64px;gap:3px}
 
-/* CRT power-on/off follows the camera: the picture opens from a bright scan
-   line as the view arrives and collapses back into it on the way out. */
-#desktop.is-on{clip-path:inset(calc((1 - var(--screen-power,1)) * 50%) calc(max(0, .35 - var(--screen-power,1)) * 140%) round 10px);filter:brightness(calc(1 + (1 - var(--screen-power,1)) * 2.6)) saturate(calc(.4 + var(--screen-power,1) * .6))}
+/* CRT power follows the camera (see ScreenPlane.power). Not inherited, so the
+   desktop's contents are not restyled on every frame of the flight. */
+@property --screen-power{syntax:'<number>';inherits:false;initial-value:1}
+#desktop.is-moving{will-change:transform,clip-path,opacity}
+.crt-flash{position:absolute;inset:0;z-index:205;pointer-events:none;background:#eafff6;opacity:0}
+
+/* Going back slides from the side the folder view came from. */
+html[data-motion=on] .os-window[data-view=folder] .explorer-list{animation:folder-back 160ms cubic-bezier(.16,1,.3,1)}
+@keyframes folder-back{from{opacity:.55;transform:translateX(-5px)}to{opacity:1;transform:none}}
+html[data-motion=on] .build-notes{interpolate-size:allow-keywords}
+html[data-motion=on] .build-notes::details-content{height:0;overflow:clip;transition:height 200ms cubic-bezier(.16,1,.3,1),content-visibility 200ms allow-discrete}
+html[data-motion=on] .build-notes[open]::details-content{height:auto}
